@@ -186,13 +186,19 @@ impl App {
             .and_then(|p| pick_basis.pick(rect, p));
 
         let start_ruler_path = self.ruler && ruler_input::starts_new_path(&resp);
-        if self.genesis_spawn && !self.ruler && !ruler_captured
+        if (self.genesis_spawn || self.genesis_impact) && !self.ruler && !ruler_captured
             && self.explorer.active == earthcraft_core::body::Body::Earth
             && resp.clicked() {
             if let Some((lat, lon)) = resp.interact_pointer_pos()
                 .filter(|p| rect.contains(*p))
                 .and_then(|p| pick_basis.pick(rect, p)) {
-                self.genesis.spawn(lat, lon, 100);
+                if self.genesis_impact {
+                    let lost = self.genesis.impact(lat, lon, 500.0);
+                    self.genesis_flash = Some((lat, lon, Instant::now()));
+                    self.genesis_status = format!("Impact: {lost} population lost");
+                } else if self.genesis.spawn(lat, lon, 100) {
+                    self.genesis_status = "New settlement founded".into();
+                }
                 ui.request_repaint();
             }
         } else if !ruler_captured && !start_ruler_path && resp.double_clicked() {
@@ -341,7 +347,22 @@ impl App {
                 self.traffic.draw(&painter, geometry);
             }
             self.draw_overlays(&painter, &display_basis, rect, display_cam.alt);
+            if let Some((lat, lon, started)) = self.genesis_flash {
+                let t = started.elapsed().as_secs_f32() / 1.5;
+                if t >= 1.0 {
+                    self.genesis_flash = None;
+                } else {
+                    ui.request_repaint();
+                    if let Some(p) = display_basis.project(display_basis.surface_position(lat, lon), rect)
+                        && rect.contains(p) {
+                        let alpha = ((1.0 - t) * 255.0) as u8;
+                        painter.circle_filled(p, 12.0 * (1.0 - t) + 2.0, Color32::from_rgba_unmultiplied(255, 230, 140, alpha));
+                        painter.circle_stroke(p, 8.0 + 65.0 * t, Stroke::new(3.0, Color32::from_rgba_unmultiplied(255, 100, 30, alpha)));
+                    }
+                }
+            }
             for settlement in &self.genesis.settlements {
+                if settlement.population == 0 { continue; }
                 if let Some(p) = display_basis.project(
                     display_basis.surface_position(settlement.latitude, settlement.longitude), rect
                 ) && rect.contains(p) {
