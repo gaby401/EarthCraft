@@ -186,7 +186,16 @@ impl App {
             .and_then(|p| pick_basis.pick(rect, p));
 
         let start_ruler_path = self.ruler && ruler_input::starts_new_path(&resp);
-        if !ruler_captured && !start_ruler_path && resp.double_clicked() {
+        if self.genesis_spawn && !self.ruler && !ruler_captured
+            && self.explorer.active == earthcraft_core::body::Body::Earth
+            && resp.clicked() {
+            if let Some((lat, lon)) = resp.interact_pointer_pos()
+                .filter(|p| rect.contains(*p))
+                .and_then(|p| pick_basis.pick(rect, p)) {
+                self.genesis.spawn(lat, lon, 100);
+                ui.request_repaint();
+            }
+        } else if !ruler_captured && !start_ruler_path && resp.double_clicked() {
             if let Some((la, lo)) = resp
                 .interact_pointer_pos()
                 .filter(|p| rect.contains(*p))
@@ -332,6 +341,17 @@ impl App {
                 self.traffic.draw(&painter, geometry);
             }
             self.draw_overlays(&painter, &display_basis, rect, display_cam.alt);
+            for settlement in &self.genesis.settlements {
+                if let Some(p) = display_basis.project(
+                    display_basis.surface_position(settlement.latitude, settlement.longitude), rect
+                ) && rect.contains(p) {
+                    let radius = (settlement.population.max(1) as f32).log10().clamp(2.0, 6.0) + 2.0;
+                    painter.circle_filled(p, radius, Color32::from_rgb(255, 190, 65));
+                    painter.circle_stroke(p, radius, Stroke::new(1.0, Color32::BLACK));
+                    painter.text(p + Vec2::new(8.0, -8.0), Align2::LEFT_BOTTOM,
+                        settlement.population.to_string(), FontId::proportional(12.0), Color32::WHITE);
+                }
+            }
             self.draw_live_layers(
                 &painter,
                 &display_basis,
