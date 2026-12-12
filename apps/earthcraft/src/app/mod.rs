@@ -546,7 +546,8 @@ impl eframe::App for App {
             if ui.checkbox(&mut self.genesis_running, "Run simulation").changed() {
                 self.genesis_last_tick = Instant::now();
             }
-            ui.add(egui::Slider::new(&mut self.genesis_speed, 1..=100).text("Years/sec"));
+            ui.label("Years/sec");
+            ui.add(egui::Slider::new(&mut self.genesis_speed, 1..=100));
             if ui.button("Advance one year").clicked() { self.genesis.tick(); }
             ui.horizontal(|ui| {
                 if ui.button("Save world").clicked() {
