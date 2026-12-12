@@ -17,6 +17,8 @@ profiling = ["earthcraft-data/profiling", "earthcraft-render/profiling"]
 
 [dependencies]
 earthcraft-core.workspace = true
+serde.workspace = true
+serde_json.workspace = true
 earthcraft-data.workspace = true
 earthcraft-render.workspace = true
 eframe.workspace = true
