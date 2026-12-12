@@ -169,6 +169,9 @@ pub(crate) struct App {
     ring_drag: bool,
     genesis: earthcraft_core::genesis::World,
     genesis_spawn: bool,
+    genesis_impact: bool,
+    genesis_flash: Option<(f64, f64, Instant)>,
+    genesis_status: String,
     genesis_running: bool,
     genesis_last_tick: Instant,
 }
@@ -345,6 +348,9 @@ impl App {
             ring_drag: false,
             genesis: Default::default(),
             genesis_spawn: false,
+            genesis_impact: false,
+            genesis_flash: None,
+            genesis_status: String::new(),
             genesis_running: false,
             genesis_last_tick: Instant::now(),
             runtime,
@@ -524,7 +530,16 @@ impl eframe::App for App {
         }
         egui::Window::new("GENESIS Sandbox").default_open(true).show(ui.ctx(), |ui| {
             ui.label(format!("Year {} | Population {} | Settlements {}", self.genesis.year, self.genesis.population(), self.genesis.settlements.len()));
-            ui.checkbox(&mut self.genesis_spawn, "Tap globe to spawn 100 humans");
+            if ui.selectable_label(self.genesis_spawn, "Create life").clicked() {
+                self.genesis_spawn = !self.genesis_spawn;
+                self.genesis_impact = false;
+            }
+            if ui.selectable_label(self.genesis_impact, "Asteroid").clicked() {
+                self.genesis_impact = !self.genesis_impact;
+                self.genesis_spawn = false;
+            }
+            ui.label(if self.genesis_impact { "Tap Earth: 500 km impact" } else if self.genesis_spawn { "Tap Earth: spawn 100 humans" } else { "Navigate Earth" });
+            ui.label(&self.genesis_status);
             if ui.checkbox(&mut self.genesis_running, "Run simulation").changed() {
                 self.genesis_last_tick = Instant::now();
             }
