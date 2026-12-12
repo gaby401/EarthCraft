@@ -167,6 +167,10 @@ pub(crate) struct App {
 
     kml_drop_rect: Rect,
     ring_drag: bool,
+    genesis: earthcraft_core::genesis::World,
+    genesis_spawn: bool,
+    genesis_running: bool,
+    genesis_last_tick: Instant,
 }
 
 impl App {
@@ -339,6 +343,10 @@ impl App {
             sugg_rx: None,
             kml_drop_rect: Rect::NOTHING,
             ring_drag: false,
+            genesis: Default::default(),
+            genesis_spawn: false,
+            genesis_running: false,
+            genesis_last_tick: Instant::now(),
             runtime,
         };
         app.restore_kml_session();
@@ -507,6 +515,21 @@ impl eframe::App for App {
         if self.fly.is_some() {
             ui.request_repaint();
         }
+        if self.genesis_running {
+            if self.genesis_last_tick.elapsed() >= Duration::from_secs(1) {
+                self.genesis.tick();
+                self.genesis_last_tick = Instant::now();
+            }
+            ui.request_repaint_after(Duration::from_millis(100));
+        }
+        egui::Window::new("GENESIS Sandbox").default_open(true).show(ui.ctx(), |ui| {
+            ui.label(format!("Year {} | Population {} | Settlements {}", self.genesis.year, self.genesis.population(), self.genesis.settlements.len()));
+            ui.checkbox(&mut self.genesis_spawn, "Tap globe to spawn 100 humans");
+            if ui.checkbox(&mut self.genesis_running, "Run simulation").changed() {
+                self.genesis_last_tick = Instant::now();
+            }
+            if ui.button("Advance one year").clicked() { self.genesis.tick(); }
+        });
         self.top_bar(ui);
         self.bottom_bar(ui);
         self.side_panel(ui);
