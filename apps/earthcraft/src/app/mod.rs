@@ -19,6 +19,7 @@ use std::{
     time::{Duration, Instant},
 };
 mod cache;
+mod genesis_save;
 mod controllers;
 mod explorer;
 mod files;
@@ -173,6 +174,7 @@ pub(crate) struct App {
     genesis_flash: Option<(f64, f64, Instant)>,
     genesis_status: String,
     genesis_running: bool,
+    genesis_speed: u32,
     genesis_last_tick: Instant,
 }
 
@@ -352,6 +354,7 @@ impl App {
             genesis_flash: None,
             genesis_status: String::new(),
             genesis_running: false,
+            genesis_speed: 1,
             genesis_last_tick: Instant::now(),
             runtime,
         };
@@ -523,7 +526,7 @@ impl eframe::App for App {
         }
         if self.genesis_running {
             if self.genesis_last_tick.elapsed() >= Duration::from_secs(1) {
-                self.genesis.tick();
+                for _ in 0..self.genesis_speed { self.genesis.tick(); }
                 self.genesis_last_tick = Instant::now();
             }
             ui.request_repaint_after(Duration::from_millis(100));
@@ -543,7 +546,22 @@ impl eframe::App for App {
             if ui.checkbox(&mut self.genesis_running, "Run simulation").changed() {
                 self.genesis_last_tick = Instant::now();
             }
+            ui.add(egui::Slider::new(&mut self.genesis_speed, 1..=100).text("Years/sec"));
             if ui.button("Advance one year").clicked() { self.genesis.tick(); }
+            ui.horizontal(|ui| {
+                if ui.button("Save world").clicked() {
+                    self.genesis_status = match self.save_genesis() {
+                        Ok(()) => "World saved".into(),
+                        Err(e) => format!("Save failed: {e}"),
+                    };
+                }
+                if ui.button("Load world").clicked() {
+                    self.genesis_status = match self.load_genesis() {
+                        Ok(()) => "World loaded".into(),
+                        Err(e) => format!("Load failed: {e}"),
+                    };
+                }
+            });
         });
         self.top_bar(ui);
         self.bottom_bar(ui);
