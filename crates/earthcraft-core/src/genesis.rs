@@ -1,19 +1,21 @@
 //! Region-based sandbox prototype; no rendering dependencies.
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Settlement {
     pub latitude: f64,
     pub longitude: f64,
     pub population: u64,
+    #[serde(default)]
+    pub founded_at: u64,
 }
-#[derive(Debug, Default)]
+#[derive(Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct World {
     pub year: u64,
     pub settlements: Vec<Settlement>,
 }
 impl World {
     pub fn spawn(&mut self, latitude: f64, longitude: f64, population: u64) -> bool {
-        if !latitude.is_finite() || !longitude.is_finite() || latitude.abs() > 90.0 || longitude.abs() > 180.0 || population == 0 { return false; }
-        self.settlements.push(Settlement { latitude, longitude, population });
+        if !latitude.is_finite() || !longitude.is_finite() || latitude.abs() > 90.0 || longitude.abs() > 180.0 || population == 0 || population > 1_000_000 || self.settlements.len() >= 10_000 { return false; }
+        self.settlements.push(Settlement { latitude, longitude, population, founded_at: self.year });
         true
     }
     pub fn tick(&mut self) {
@@ -40,7 +42,14 @@ impl World {
                 lost = lost.saturating_add(casualties);
             }
         }
+        self.settlements.retain(|s| s.population > 0);
         lost
+    }
+    pub fn valid(&self) -> bool {
+        self.settlements.len() <= 10_000 && self.settlements.iter().all(|s|
+            s.latitude.is_finite() && s.latitude.abs() <= 90.0 &&
+            s.longitude.is_finite() && s.longitude.abs() <= 180.0 &&
+            (1..=1_000_000).contains(&s.population) && s.founded_at <= self.year)
     }
     pub fn population(&self) -> u64 {
         self.settlements.iter().fold(0u64, |total, s| total.saturating_add(s.population))
@@ -64,6 +73,25 @@ mod tests {
         w.spawn(0.0, 0.0, 100);
         assert!(w.impact(0.0, -179.9, 100.0) > 0);
         assert_eq!(w.settlements[1].population, 100);
+    }
+    #[test]
+    fn repeated_impacts_and_cleanup() {
+        let mut w = World::default();
+        w.spawn(0.0, 0.0, 100);
+        assert_eq!(w.impact(0.0, 0.0, 500.0), 100);
+        assert_eq!(w.impact(0.0, 0.0, 500.0), 0);
+        assert!(w.settlements.is_empty());
+        assert!(w.valid());
+    }
+    #[test]
+    fn json_roundtrip() {
+        let mut w = World::default();
+        w.tick();
+        w.spawn(1.0, 2.0, 100);
+        let restored: World = serde_json::from_str(&serde_json::to_string(&w).unwrap()).unwrap();
+        assert_eq!(restored.year, w.year);
+        assert_eq!(restored.settlements, w.settlements);
+        assert!(restored.valid());
     }
     #[test]
     fn reject_invalid_coordinates() {
