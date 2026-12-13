@@ -201,6 +201,21 @@ impl App {
                 }
                 ui.request_repaint();
             }
+        } else if !self.genesis_spawn && !self.genesis_impact && !self.ruler && !ruler_captured
+            && resp.clicked() && resp.interact_pointer_pos().is_some_and(|pt| rect.contains(pt)
+                && self.genesis.settlements.iter().any(|s| pick_basis.project(pick_basis.surface_position(s.latitude,s.longitude),rect).is_some_and(|p| p.distance(pt)<24.0))) {
+            if let Some(pt)=resp.interact_pointer_pos() {
+                if let Some(s)=self.genesis.settlements.iter().filter_map(|s| {
+                    let p=pick_basis.project(pick_basis.surface_position(s.latitude,s.longitude),rect)?;
+                    let d=p.distance(pt);
+                    (d<24.0).then_some((s,d))
+                }).min_by(|a,b| a.1.total_cmp(&b.1)).map(|(s,_)|s) {
+                    self.genesis_local=Some((s.latitude,s.longitude,s.founded_at));
+                    self.genesis_local_pan=Vec2::ZERO;
+                    self.genesis_local_zoom=1.0;
+                    ui.request_repaint();
+                }
+            }
         } else if !ruler_captured && !start_ruler_path && resp.double_clicked() {
             if let Some((la, lo)) = resp
                 .interact_pointer_pos()
