@@ -20,6 +20,7 @@ use std::{
 };
 mod cache;
 mod genesis_save;
+mod genesis_local;
 mod controllers;
 mod explorer;
 mod files;
@@ -170,6 +171,9 @@ pub(crate) struct App {
     ring_drag: bool,
     genesis: earthcraft_core::genesis::World,
     genesis_spawn: bool,
+    genesis_local: Option<(f64, f64, u64)>,
+    genesis_local_zoom: f32,
+    genesis_local_pan: egui::Vec2,
     genesis_impact: bool,
     genesis_flash: Option<(f64, f64, Instant)>,
     genesis_status: String,
@@ -350,6 +354,9 @@ impl App {
             ring_drag: false,
             genesis: Default::default(),
             genesis_spawn: false,
+            genesis_local: None,
+            genesis_local_zoom: 1.0,
+            genesis_local_pan: egui::Vec2::ZERO,
             genesis_impact: false,
             genesis_flash: None,
             genesis_status: String::new(),
@@ -565,6 +572,34 @@ impl eframe::App for App {
         egui::Panel::bottom("genesis_powers")
             .frame(egui::Frame::NONE.fill(panel).inner_margin(10))
             .show(ui, |ui| {
+                ui.horizontal_wrapped(|ui| {
+                    if ui.add_sized([90.0, 38.0], egui::Button::new("Planet").selected(self.genesis_local.is_none())).clicked() {
+                        self.genesis_local = None;
+                    }
+                    if ui.add_enabled(!self.genesis.settlements.is_empty(), egui::Button::new("Visit village").min_size(egui::vec2(110.0, 38.0))).clicked() {
+                        if let Some(s) = self.genesis.settlements.last() {
+                            self.genesis_local = Some((s.latitude, s.longitude, s.founded_at));
+                            self.genesis_local_pan = egui::Vec2::ZERO;
+                            self.genesis_local_zoom = 1.0;
+                            self.genesis_spawn = false;
+                            self.genesis_impact = false;
+                        }
+                    }
+                });
+                if self.genesis_local.is_some() {
+                    ui.horizontal_wrapped(|ui| {
+                        if ui.add_sized([44.0, 38.0], egui::Button::new("-")).clicked() { self.genesis_local_zoom = (self.genesis_local_zoom / 1.2).max(0.5); }
+                        if ui.add_sized([44.0, 38.0], egui::Button::new("+")).clicked() { self.genesis_local_zoom = (self.genesis_local_zoom * 1.2).min(3.0); }
+                        if ui.add_sized([100.0, 38.0], egui::Button::new("Bless harvest")).clicked() {
+                            if let Some((lat, lon, year)) = self.genesis_local {
+                                if let Some(s) = self.genesis.settlements.iter_mut().find(|s| s.latitude == lat && s.longitude == lon && s.founded_at == year) {
+                                    s.food = s.food.saturating_add(1000).min(10_000_000);
+                                    self.genesis_status = "Harvest blessed: +1000 food".into();
+                                }
+                            }
+                        }
+                    });
+                }
                 ui.label(egui::RichText::new("DIVINE POWERS").strong().color(gold));
                 ui.horizontal_wrapped(|ui| {
                     let width = ((ui.available_width() - 16.0) / 3.0).max(76.0);
@@ -573,21 +608,24 @@ impl eframe::App for App {
                         self.genesis_impact = false;
                     }
                     if ui.add_sized([width, 48.0], egui::Button::new("Create life").selected(self.genesis_spawn)).clicked() {
+                        self.genesis_local = None;
                         self.genesis_spawn = true;
                         self.genesis_impact = false;
                     }
                     if ui.add_sized([width, 48.0], egui::Button::new("Meteor").selected(self.genesis_impact)).clicked() {
+                        self.genesis_local = None;
                         self.genesis_impact = true;
                         self.genesis_spawn = false;
                     }
                 });
-                ui.label(if self.genesis_impact { "Tap the planet to summon a meteor." } else if self.genesis_spawn { "Tap the planet to found a village." } else { "Drag to orbit. Pinch to zoom." });
+                ui.label(if self.genesis_local.is_some() { "Drag to explore the village. Use + and - to zoom." } else if self.genesis_impact { "Tap the planet to summon a meteor." } else if self.genesis_spawn { "Tap the planet to found a village." } else { "Drag to orbit. Pinch to zoom." });
                 if !self.genesis_status.is_empty() { ui.label(&self.genesis_status); }
                 ui.horizontal_wrapped(|ui| {
                     if ui.add_sized([80.0, 36.0], egui::Button::new("Save")).clicked() {
                         self.genesis_status = match self.save_genesis() { Ok(()) => "World saved".into(), Err(e) => format!("Save failed: {e}") };
                     }
                     if ui.add_sized([80.0, 36.0], egui::Button::new("Load")).clicked() {
+                        self.genesis_local = None;
                         self.genesis_status = match self.load_genesis() { Ok(()) => "World loaded".into(), Err(e) => format!("Load failed: {e}") };
                     }
                 });
@@ -614,7 +652,9 @@ impl eframe::App for App {
         egui::CentralPanel::default()
             .frame(egui::Frame::NONE)
             .show(ui, |ui| {
-                if self.flat_earth.open {
+                if self.genesis_local.is_some() {
+                    self.genesis_local_view(ui);
+                } else if self.flat_earth.open {
                     let ctx = ui.ctx().clone();
                     self.flat_earth_view(ui, &ctx);
                 } else {
