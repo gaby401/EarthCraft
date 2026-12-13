@@ -366,11 +366,22 @@ impl App {
                 if let Some(p) = display_basis.project(
                     display_basis.surface_position(settlement.latitude, settlement.longitude), rect
                 ) && rect.contains(p) {
-                    let radius = (settlement.population.max(1) as f32).log10().clamp(2.0, 6.0) + 2.0;
-                    painter.circle_filled(p, radius, Color32::from_rgb(255, 190, 65));
-                    painter.circle_stroke(p, radius, Stroke::new(1.0, Color32::BLACK));
-                    painter.text(p + Vec2::new(8.0, -8.0), Align2::LEFT_BOTTOM,
-                        settlement.population.to_string(), FontId::proportional(12.0), Color32::WHITE);
+                    let radius = (settlement.population.max(1) as f32).log10().clamp(2.0, 6.0) + 3.0;
+                    painter.circle_filled(p, radius + 5.0, Color32::from_rgba_unmultiplied(245, 183, 80, 35));
+                    painter.circle_stroke(p, radius + 4.0, Stroke::new(1.0, Color32::from_rgb(200, 150, 75)));
+                    let houses = (settlement.population / 25).clamp(1, 12) as usize;
+                    for i in 0..houses {
+                        let angle = i as f32 * 2.399963;
+                        let offset = Vec2::new(angle.cos(), angle.sin()) * (3.0 + (i as f32).sqrt() * 4.0);
+                        let q = p + offset;
+                        let base = egui::Rect::from_center_size(q, Vec2::new(6.0, 5.0));
+                        painter.rect_filled(base, 1.0, Color32::from_rgb(218, 190, 141));
+                        painter.add(egui::Shape::convex_polygon(vec![
+                            q + Vec2::new(-4.0, -2.0), q + Vec2::new(0.0, -6.0), q + Vec2::new(4.0, -2.0)
+                        ], Color32::from_rgb(149, 82, 48), Stroke::NONE));
+                    }
+                    painter.text(p + Vec2::new(0.0, -20.0), Align2::CENTER_BOTTOM,
+                        format!("Village · {}", settlement.population), FontId::proportional(12.0), Color32::WHITE);
                 }
             }
             self.draw_live_layers(
@@ -382,40 +393,6 @@ impl App {
             );
         }
 
-        // Google Earth style navigation controls (rotate / move / zoom)
-        let dt_nav = super::frame_timing::navigation_delta_secs(ui);
-        if self.nav_controls(ui, rect, dt_nav) {
-            self.touch();
-            ui.request_repaint();
-        }
-
-        // scale bar
-        if let Some(scale_bar) = self.scale_bar_cache.for_view(
-            &display_basis,
-            rect,
-            display_cam.alt,
-            self.distance_units(),
-        ) {
-            let len = scale_bar.width_points;
-            let y = rect.bottom() - earthcraft_render::scale_bar::SCALE_BOTTOM_INSET_POINTS;
-            let x0 = rect.left() + earthcraft_render::scale_bar::SCALE_LEFT_INSET_POINTS;
-            painter.line_segment(
-                [Pos2::new(x0, y), Pos2::new(x0 + len, y)],
-                Stroke::new(3.0_f32, Color32::BLACK),
-            );
-            painter.line_segment(
-                [Pos2::new(x0, y), Pos2::new(x0 + len, y)],
-                Stroke::new(1.5_f32, Color32::WHITE),
-            );
-            let label = self.distance_units().scale_label(scale_bar.distance_m);
-            painter.text(
-                Pos2::new(x0, y - 6.0),
-                Align2::LEFT_BOTTOM,
-                label,
-                FontId::proportional(12.0 * self.settings.map_scale),
-                Color32::WHITE,
-            );
-        }
         let mut attribution = self.provider.attribution(lg).to_string();
         if self.provider == Provider::Wayback
             && let Some(r) = self.wayback_list.get(self.wayback_idx)
