@@ -251,11 +251,11 @@ impl App {
             show_grid: false,
             show_terrain: false,
             terrain_exaggeration: 1.0,
-            show_country_boundaries: true,
-            show_state_boundaries: true,
+            show_country_boundaries: false,
+            show_state_boundaries: false,
             show_city_boundaries: false,
             show_metro_boundaries: false,
-            show_place_labels: true,
+            show_place_labels: false,
             boundaries: Arc::new(BoundaryData::default()),
             overlay_cache: overlays::OverlayCache::new(cc.egui_ctx.clone()),
             boundaries_rx: BoundaryUpdates::new(boundaries_rx, {
@@ -319,7 +319,7 @@ impl App {
             ruler_paths: earthcraft_core::ruler::Ruler::default(),
             ruler_point_editor: None,
             cursor: None,
-            sidebar_open: settings.sidebar.open,
+            sidebar_open: false,
             sidebar_animating: false,
             show_help: false,
             ui_scale_edit: settings.ui_scale,
@@ -531,47 +531,67 @@ impl eframe::App for App {
             }
             ui.request_repaint_after(Duration::from_millis(100));
         }
-        egui::Window::new("GENESIS Sandbox").default_open(true).show(ui.ctx(), |ui| {
-            ui.label(format!("Year {} | Population {} | Settlements {}", self.genesis.year, self.genesis.population(), self.genesis.settlements.len()));
-            if ui.selectable_label(self.genesis_spawn, "Create life").clicked() {
-                self.genesis_spawn = !self.genesis_spawn;
-                self.genesis_impact = false;
-            }
-            if ui.selectable_label(self.genesis_impact, "Asteroid").clicked() {
-                self.genesis_impact = !self.genesis_impact;
-                self.genesis_spawn = false;
-            }
-            ui.label(if self.genesis_impact { "Tap Earth: 500 km impact" } else if self.genesis_spawn { "Tap Earth: spawn 100 humans" } else { "Navigate Earth" });
-            ui.label(&self.genesis_status);
-            if ui.checkbox(&mut self.genesis_running, "Run simulation").changed() {
-                self.genesis_last_tick = Instant::now();
-            }
-            ui.label("Years/sec");
-            ui.add(egui::Slider::new(&mut self.genesis_speed, 1..=100));
-            if ui.button("Advance one year").clicked() { self.genesis.tick(); }
-            ui.horizontal(|ui| {
-                if ui.button("Save world").clicked() {
-                    self.genesis_status = match self.save_genesis() {
-                        Ok(()) => "World saved".into(),
-                        Err(e) => format!("Save failed: {e}"),
-                    };
-                }
-                if ui.button("Load world").clicked() {
-                    self.genesis_status = match self.load_genesis() {
-                        Ok(()) => "World loaded".into(),
-                        Err(e) => format!("Load failed: {e}"),
-                    };
-                }
+        self.show_country_boundaries = false;
+        self.show_state_boundaries = false;
+        self.show_city_boundaries = false;
+        self.show_metro_boundaries = false;
+        self.show_place_labels = false;
+        let gold = egui::Color32::from_rgb(234, 192, 115);
+        let panel = egui::Color32::from_rgb(12, 21, 33);
+        egui::TopBottomPanel::top("genesis_header")
+            .frame(egui::Frame::NONE.fill(panel).inner_margin(10))
+            .show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    ui.label(egui::RichText::new("G E N E S I S").size(22.0).strong().color(gold));
+                    ui.label(egui::RichText::new("ALPHA II").small().color(egui::Color32::LIGHT_GRAY));
+                });
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(format!("YEAR {}", self.genesis.year));
+                    ui.label(format!("PEOPLE {}", self.genesis.population()));
+                    ui.label(format!("VILLAGES {}", self.genesis.settlements.len()));
+                });
+                ui.horizontal_wrapped(|ui| {
+                    if ui.add_sized([64.0, 36.0], egui::Button::new(if self.genesis_running { "Pause" } else { "Play" })).clicked() {
+                        self.genesis_running = !self.genesis_running;
+                        self.genesis_last_tick = Instant::now();
+                    }
+                    for speed in [1u32, 5, 20, 100] {
+                        if ui.add_sized([38.0, 36.0], egui::Button::new(format!("{speed}x")).selected(self.genesis_speed == speed)).clicked() {
+                            self.genesis_speed = speed;
+                        }
+                    }
+                });
             });
-        });
-        self.top_bar(ui);
-        self.bottom_bar(ui);
-        self.side_panel(ui);
-        self.settings_window(ui);
-        self.menu_windows(ui);
-        self.explorer_window(ui);
-        self.altitude_window(ui);
-        self.ruler_points_window(ui);
+        egui::TopBottomPanel::bottom("genesis_powers")
+            .frame(egui::Frame::NONE.fill(panel).inner_margin(10))
+            .show(ui, |ui| {
+                ui.label(egui::RichText::new("DIVINE POWERS").strong().color(gold));
+                ui.horizontal_wrapped(|ui| {
+                    let width = ((ui.available_width() - 16.0) / 3.0).max(76.0);
+                    if ui.add_sized([width, 48.0], egui::Button::new("Explore").selected(!self.genesis_spawn && !self.genesis_impact)).clicked() {
+                        self.genesis_spawn = false;
+                        self.genesis_impact = false;
+                    }
+                    if ui.add_sized([width, 48.0], egui::Button::new("Create life").selected(self.genesis_spawn)).clicked() {
+                        self.genesis_spawn = true;
+                        self.genesis_impact = false;
+                    }
+                    if ui.add_sized([width, 48.0], egui::Button::new("Meteor").selected(self.genesis_impact)).clicked() {
+                        self.genesis_impact = true;
+                        self.genesis_spawn = false;
+                    }
+                });
+                ui.label(if self.genesis_impact { "Tap the planet to summon a meteor." } else if self.genesis_spawn { "Tap the planet to found a village." } else { "Drag to orbit. Pinch to zoom." });
+                if !self.genesis_status.is_empty() { ui.label(&self.genesis_status); }
+                ui.horizontal_wrapped(|ui| {
+                    if ui.add_sized([80.0, 36.0], egui::Button::new("Save")).clicked() {
+                        self.genesis_status = match self.save_genesis() { Ok(()) => "World saved".into(), Err(e) => format!("Save failed: {e}") };
+                    }
+                    if ui.add_sized([80.0, 36.0], egui::Button::new("Load")).clicked() {
+                        self.genesis_status = match self.load_genesis() { Ok(()) => "World loaded".into(), Err(e) => format!("Load failed: {e}") };
+                    }
+                });
+            });
         self.live_maps
             .update(ui, &self.runtime, self.show_clouds, self.show_weather);
         self.boundary_loader.request_world_cities(
