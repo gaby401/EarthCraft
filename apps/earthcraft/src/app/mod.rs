@@ -538,7 +538,7 @@ impl eframe::App for App {
         self.show_place_labels = false;
         let gold = egui::Color32::from_rgb(234, 192, 115);
         let panel = egui::Color32::from_rgb(12, 21, 33);
-        egui::TopBottomPanel::top("genesis_header")
+        egui::Panel::top("genesis_header")
             .frame(egui::Frame::NONE.fill(panel).inner_margin(10))
             .show(ui, |ui| {
                 ui.horizontal(|ui| {
@@ -562,7 +562,7 @@ impl eframe::App for App {
                     }
                 });
             });
-        egui::TopBottomPanel::bottom("genesis_powers")
+        egui::Panel::bottom("genesis_powers")
             .frame(egui::Frame::NONE.fill(panel).inner_margin(10))
             .show(ui, |ui| {
                 ui.label(egui::RichText::new("DIVINE POWERS").strong().color(gold));
