@@ -369,7 +369,7 @@ impl App {
                     let radius = (settlement.population.max(1) as f32).log10().clamp(2.0, 6.0) + 3.0;
                     painter.circle_filled(p, radius + 5.0, Color32::from_rgba_unmultiplied(245, 183, 80, 35));
                     painter.circle_stroke(p, radius + 4.0, Stroke::new(1.0, Color32::from_rgb(200, 150, 75)));
-                    let houses = (settlement.population / 25).clamp(1, 12) as usize;
+                    let houses = settlement.buildings.clamp(1, 12) as usize;
                     for i in 0..houses {
                         let angle = i as f32 * 2.399963;
                         let offset = Vec2::new(angle.cos(), angle.sin()) * (3.0 + (i as f32).sqrt() * 4.0);
@@ -381,7 +381,7 @@ impl App {
                         ], Color32::from_rgb(149, 82, 48), Stroke::NONE));
                     }
                     painter.text(p + Vec2::new(0.0, -20.0), Align2::CENTER_BOTTOM,
-                        format!("Village · {}", settlement.population), FontId::proportional(12.0), Color32::WHITE);
+                        format!("{} · {}", if settlement.population >= 1000 { "Town" } else { "Village" }, settlement.population), FontId::proportional(12.0), Color32::WHITE);
                 }
             }
             self.draw_live_layers(
